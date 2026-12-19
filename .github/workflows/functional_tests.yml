@@ -28,6 +28,10 @@ env:
   # Toolchain without the bundled `leanchecker` binary,
   # used to cover the external `lean4checker` fallback path
   legacy_toolchain: leanprover/lean4:v4.26.0
+  # Toolchain that bundles `leanexport` and `nanoda_bin`
+  nanoda_bundled_toolchain: leanprover/lean4:v4.37.1
+  # Toolchain that bundles `leanexport` but no longer `nanoda_bin`
+  nanoda_unbundled_toolchain: leanprover/lean4:v4.38.0-rc2
 
 jobs:
   # The default toolchain is pinned in `.github/functional_test_toolchain`
@@ -205,6 +209,36 @@ jobs:
       - uses: ./.github/functional_tests/subdirectory_lake_package_lean_checker
         with:
           toolchain: ${{ env.legacy_toolchain }}
+
+  # The pinned toolchain predates the bundled `leanexport`, so this covers
+  # building lean4export and nanoda from source.
+  nanoda-from-source:
+    needs: resolve-toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
+          expected-status: SUCCESS
+
+  nanoda-bundled:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ env.nanoda_bundled_toolchain }}
+          expected-status: SUCCESS
+
+  nanoda-unbundled:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ env.nanoda_unbundled_toolchain }}
+          expected-status: SKIPPED
 
   reinstall-transient-toolchain:
     needs: resolve-toolchain

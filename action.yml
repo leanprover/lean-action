@@ -122,7 +122,11 @@ inputs:
     description: |
       Check environment with nanoda external type checker.
       nanoda is an independent Lean 4 type checker written in Rust.
-      Requires Rust toolchain (will be installed automatically if not present).
+      Uses the toolchain's bundled `leanexport` and `nanoda_bin` on Lean v4.35.0 to v4.37.x.
+      On older toolchains, builds lean4export and nanoda from source
+      (Rust is installed automatically if not present).
+      Skipped with a warning on toolchains that ship `leanexport` but not `nanoda_bin`
+      (Lean v4.38.0-rc1 and later, until nanoda supports their kernel).
       Allowed values: "true" | "false".
     required: false
     default: "false"
@@ -207,7 +211,8 @@ outputs:
   nanoda-status:
     description: |
       The status of the nanoda check step.
-      Allowed values: "SUCCESS" | "FAILURE" | "".
+      "SKIPPED" if no nanoda supports the toolchain.
+      Allowed values: "SUCCESS" | "FAILURE" | "SKIPPED" | "".
     value: ${{ steps.nanoda.outputs.nanoda-status }}
   axiom-audit-status:
     description: |
