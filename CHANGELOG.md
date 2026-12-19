@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- `nanoda` uses the toolchain's bundled `leanexport` and `nanoda_bin` when it has them
+  (Lean v4.35.0 to v4.37.x), instead of building lean4export and nanoda from source
+
+### Deprecated
+
+- `nanoda` and `nanoda-allow-sorry`, in favour of `lake-check: paranoid`. On Lean v4.38.0-rc1
+  and later, which no longer bundle nanoda (leanprover/lean4#16903), `nanoda: true` is not
+  supported: it warns, checks nothing and leaves `nanoda-status` empty
+
+### Fixed
+
+- `nanoda` on toolchains before v4.35.0 builds lean4export at the tag matching the toolchain
+  and nanoda_lib's default branch. It used nanoda_lib's `debug` branch, which cannot read the
+  NDJSON export format that lean4export writes, so the check failed before checking anything
+- `nanoda` exports the root module of the package's first `lean_lib` rather than the package
+  name, which is not a module name for packages such as those made by `lake init`
+
 ## v1.7.1 - 2026-11-06
 
 ### Fixed

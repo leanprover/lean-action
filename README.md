@@ -238,9 +238,13 @@ To be certain `lean-action` runs a step, specify the desire feature with a featu
     # Deprecated alias for `leanchecker`.
     lean4checker: ""
 
+    # Deprecated: use `lake-check: paranoid`. Not supported on Lean v4.38.0-rc1 and later,
+    # which no longer bundle nanoda: there it only warns and checks nothing.
     # Check environment with nanoda external type checker.
     # nanoda is an independent Lean 4 type checker written in Rust.
-    # Requires Rust toolchain (will be installed automatically if not present).
+    # Uses the toolchain's bundled `leanexport` and `nanoda_bin` on Lean v4.35.0 to v4.37.x.
+    # On older toolchains, builds lean4export and nanoda from source
+    # (Rust is installed automatically if not present).
     # Allowed values: "true" | "false".
     # Default: "false"
     nanoda: ""
@@ -415,6 +419,15 @@ By default the audit runs over the lakefile's library namespace and allows `prop
 ## External Type Checking with nanoda
 
 [nanoda](https://github.com/ammkrn/nanoda_lib) is an independent Lean 4 type checker written in Rust. It provides additional assurance that your project's declarations are well-typed by verifying them with a completely separate implementation.
+
+> [!WARNING]
+> `nanoda` is deprecated in favour of `lake-check: paranoid`, which runs every external checker bundled with the toolchain. Lean v4.38.0-rc1 and later no longer bundle nanoda ([lean4#16903](https://github.com/leanprover/lean4/pull/16903)), and no nanoda release supports their kernel, so on those toolchains `nanoda: true` only emits a warning asking you to change to `lake-check: paranoid`, checks nothing, and leaves `nanoda-status` empty. `lake check` permits only the standard axioms, so it has no equivalent of `nanoda-allow-sorry: true`.
+
+### Which nanoda is used
+
+- **Lean v4.38.0-rc1 and later:** not supported; see above.
+- **Lean v4.35.0 to v4.37.x:** the toolchain bundles both the exporter (`leanexport`) and nanoda (`nanoda_bin`), built from the nanoda revision that matches the toolchain's kernel. `lean-action` uses them, so no Rust toolchain or source build is needed.
+- **Before Lean v4.35.0:** `lean-action` builds [lean4export](https://github.com/leanprover/lean4export) at the tag matching your toolchain (or its default branch if there is none) and the default branch of [nanoda_lib](https://github.com/ammkrn/nanoda_lib), installing Rust if needed.
 
 ### Enable nanoda verification
 

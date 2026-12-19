@@ -120,9 +120,14 @@ inputs:
     default: "false"
   nanoda:
     description: |
+      Deprecated: use `lake-check: paranoid`, which runs every external checker bundled with
+      the toolchain. Not supported on Lean v4.38.0-rc1 and later, which no longer bundle nanoda:
+      there it only warns and checks nothing.
       Check environment with nanoda external type checker.
       nanoda is an independent Lean 4 type checker written in Rust.
-      Requires Rust toolchain (will be installed automatically if not present).
+      Uses the toolchain's bundled `leanexport` and `nanoda_bin` on Lean v4.35.0 to v4.37.x.
+      On older toolchains, builds lean4export and nanoda from source
+      (Rust is installed automatically if not present).
       Allowed values: "true" | "false".
     required: false
     default: "false"
@@ -207,6 +212,7 @@ outputs:
   nanoda-status:
     description: |
       The status of the nanoda check step.
+      Empty if nothing was checked, including on Lean v4.38.0-rc1 and later.
       Allowed values: "SUCCESS" | "FAILURE" | "".
     value: ${{ steps.nanoda.outputs.nanoda-status }}
   axiom-audit-status:
