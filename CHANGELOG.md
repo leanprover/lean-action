@@ -11,9 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `nanoda` uses the toolchain's bundled `leanexport` and `nanoda_bin` when it has them
   (Lean v4.35.0 to v4.37.x), instead of building lean4export and nanoda from source
-- `nanoda` is skipped with a warning, and `nanoda-status` is `SKIPPED`, on toolchains that bundle
-  `leanexport` but not `nanoda_bin` (Lean v4.38.0-rc1 and later, until nanoda supports
-  their kernel; see leanprover/lean4#16903)
+
+### Deprecated
+
+- `nanoda` and `nanoda-allow-sorry`, in favour of `lake-check: paranoid`. On Lean v4.38.0-rc1
+  and later, which no longer bundle nanoda (leanprover/lean4#16903), `nanoda: true` is not
+  supported: it warns, checks nothing and leaves `nanoda-status` empty
 
 ### Fixed
 

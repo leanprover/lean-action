@@ -19,8 +19,8 @@ handle_exit() {
     if [ $exit_status -ne 0 ]; then
         echo "nanoda-status=FAILURE" >> "$GITHUB_OUTPUT"
         echo "::error::nanoda check failed"
-    elif [ "${NANODA_SKIPPED:-false}" = "true" ]; then
-        echo "nanoda-status=SKIPPED" >> "$GITHUB_OUTPUT"
+    elif [ "${NANODA_UNSUPPORTED:-false}" = "true" ]; then
+        # Nothing was checked, so `nanoda-status` stays empty, as when the step does not run.
         echo
     else
         echo "nanoda-status=SUCCESS" >> "$GITHUB_OUTPUT"
@@ -46,15 +46,19 @@ NANODA_BIN="$(elan which nanoda_bin 2>/dev/null || true)"
 if [ ! -x "$LEANEXPORT_BIN" ]; then LEANEXPORT_BIN=""; fi
 if [ ! -x "$NANODA_BIN" ]; then NANODA_BIN=""; fi
 
-# Lean v4.38.0-rc1 stopped bundling nanoda until it catches up with the kernel
-# renovation (leanprover/lean4#16903), and no released nanoda reads the export
-# format 3.2.0 those toolchains write. Skip the check rather than run a checker
-# that cannot read the export.
+# Lean v4.38.0-rc1 and later no longer bundle nanoda (leanprover/lean4#16903),
+# and no nanoda release supports their kernel or export format. `nanoda` is
+# not supported there: warn and check nothing. These are the toolchains that
+# ship `leanexport` but not `nanoda_bin`; detecting them by what they ship
+# rather than by version also covers nightlies.
 if [ -n "$LEANEXPORT_BIN" ] && [ -z "$NANODA_BIN" ]; then
-    echo "::warning::Skipping the nanoda check: Lean $toolchain_version does not bundle nanoda (leanprover/lean4#16903), and no nanoda release supports its kernel and export format yet."
-    NANODA_SKIPPED=true
+    echo "::warning::\`nanoda: true\` is no longer supported on Lean v4.38.0 and later ($toolchain_version does not bundle nanoda, and no nanoda release supports its kernel), so nothing was checked. Change to \`lake-check: paranoid\`, which checks the project with every external checker the toolchain bundles. It has no equivalent of \`nanoda-allow-sorry: true\`: \`lake check\` permits only the standard axioms."
+    NANODA_UNSUPPORTED=true
     exit 0
 fi
+
+# On older toolchains `nanoda` still runs, but is deprecated.
+echo "::warning::\`nanoda\` is deprecated; use \`lake-check: paranoid\` instead (Lean v4.35.0-rc2 and later), which runs every external checker bundled with the toolchain. It has no equivalent of \`nanoda-allow-sorry: true\`, because \`lake check\` permits only the standard axioms, so projects that carry a \`sorry\` can stay on this input until they move to Lean v4.38.0."
 
 # Step 1: Find or build the exporter
 if [ -n "$LEANEXPORT_BIN" ]; then

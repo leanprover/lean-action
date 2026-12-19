@@ -30,8 +30,8 @@ env:
   legacy_toolchain: leanprover/lean4:v4.26.0
   # Toolchain that bundles `leanexport` and `nanoda_bin`
   nanoda_bundled_toolchain: leanprover/lean4:v4.37.1
-  # Toolchain that bundles `leanexport` but no longer `nanoda_bin`
-  nanoda_unbundled_toolchain: leanprover/lean4:v4.38.0-rc2
+  # Toolchain that no longer bundles `nanoda_bin`, where `nanoda` is unsupported
+  nanoda_unsupported_toolchain: leanprover/lean4:v4.38.0-rc2
 
 jobs:
   # The default toolchain is pinned in `.github/functional_test_toolchain`
@@ -231,14 +231,15 @@ jobs:
           toolchain: ${{ env.nanoda_bundled_toolchain }}
           expected-status: SUCCESS
 
-  nanoda-unbundled:
+  nanoda-unsupported:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/nanoda
         with:
-          toolchain: ${{ env.nanoda_unbundled_toolchain }}
-          expected-status: SKIPPED
+          toolchain: ${{ env.nanoda_unsupported_toolchain }}
+          expected-status: ""
+          expected-warning: "is no longer supported on Lean v4.38.0 and later"
 
   reinstall-transient-toolchain:
     needs: resolve-toolchain
