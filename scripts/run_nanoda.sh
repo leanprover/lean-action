@@ -52,7 +52,7 @@ if [ ! -x "$NANODA_BIN" ]; then NANODA_BIN=""; fi
 # ship `leanexport` but not `nanoda_bin`; detecting them by what they ship
 # rather than by version also covers nightlies.
 if [ -n "$LEANEXPORT_BIN" ] && [ -z "$NANODA_BIN" ]; then
-    echo "::warning::\`nanoda: true\` is no longer supported on Lean v4.38.0 and later ($toolchain_version does not bundle nanoda, and no nanoda release supports its kernel), so nothing was checked. Change to \`lake-check: paranoid\`, which checks the project with every external checker the toolchain bundles. It has no equivalent of \`nanoda-allow-sorry: true\`: \`lake check\` permits only the standard axioms."
+    echo "::warning::\`nanoda: true\` is no longer supported on Lean v4.38.0 and later ($toolchain_version does not bundle nanoda, and no nanoda release supports its kernel), so nothing was checked. Change to \`lake-check: paranoid\`, which checks the project with every external checker the toolchain bundles; the lean-action README section \"Independent kernel checks with lake check\" describes the runner setup it needs. It has no equivalent of \`nanoda-allow-sorry: true\`: \`lake check\` permits only the standard axioms."
     NANODA_UNSUPPORTED=true
     exit 0
 fi

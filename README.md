@@ -242,8 +242,8 @@ To be certain `lean-action` runs a step, specify the desire feature with a featu
     # Check the project with `lake check`: build it and replay the result through one or
     # more kernels inside a sandbox, erroring on any use of a non-standard axiom.
     # "true" checks with Lean's own kernel. "paranoid" additionally runs every external
-    # checker bundled with the toolchain: `leanchecker-paranoid`, `lean4lean`, `nanoda`,
-    # `con-leche` and `con-ron`. None of them has to be built.
+    # checker bundled with the toolchain: `leanchecker-paranoid`, `con-leche` and `con-ron`,
+    # plus `lean4lean` and `nanoda` on Lean v4.35.0 to v4.37.x. None of them has to be built.
     # Requires a Linux runner, Lean `v4.35.0-rc1`+ ("paranoid" needs `v4.35.0-rc2`+), and a
     # runner that permits the user namespaces bubblewrap needs.
     # Allowed values: "true" | "false" | "paranoid".
@@ -419,8 +419,11 @@ The reference manual places this among the other ways to validate a proof, in
 ```
 
 `lake-check: "true"` checks with Lean's own kernel. `lake-check: "paranoid"` additionally runs
-every external checker the toolchain bundles: `leanchecker-paranoid`, `lean4lean`, `nanoda`,
-`con-leche` and `con-ron`. Release toolchains ship all of them, so nothing is cloned or compiled.
+every external checker the toolchain bundles, so nothing is cloned or compiled:
+`leanchecker-paranoid`, `con-leche` and `con-ron`, plus `lean4lean` and `nanoda` on Lean v4.35.0
+to v4.37.x. Lean v4.38.0-rc1 stopped bundling `lean4lean` and `nanoda`
+([lean4#16903](https://github.com/leanprover/lean4/pull/16903)), which is why the `nanoda` input is
+deprecated in favour of this one.
 
 Only the standard axioms are permitted, so a project containing a `sorry` is rejected and there is
 no option to allow one.

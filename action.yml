@@ -123,8 +123,9 @@ inputs:
       Check the project with `lake check`: build it and replay the result through one or more
       kernels inside a sandbox, erroring on any use of a non-standard axiom.
       "true" checks with Lean's own kernel. "paranoid" additionally runs every external checker
-      bundled with the toolchain: `leanchecker-paranoid`, `lean4lean`, `nanoda`, `con-leche` and
-      `con-ron`. None of them has to be built: release toolchains ship all of them.
+      bundled with the toolchain: `leanchecker-paranoid`, `con-leche` and `con-ron`, plus
+      `lean4lean` and `nanoda` on Lean v4.35.0 to v4.37.x (v4.38.0-rc1 no longer bundles them).
+      None of them has to be built: release toolchains ship them.
       Requires a Linux runner, Lean `v4.35.0-rc1` or newer ("paranoid" needs `v4.35.0-rc2`), and
       a runner that permits the user namespaces bubblewrap needs. See the README for what that
       takes on GitHub-hosted and Namespace runners.
