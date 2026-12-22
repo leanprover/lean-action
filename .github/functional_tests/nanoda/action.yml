@@ -1,0 +1,62 @@
+name: 'nanoda test'
+description: 'Run the nanoda check on a package made with `lake init` and verify its status.'
+inputs:
+  toolchain:
+    description: 'Toolchain to use for the test'
+    required: true
+  expected-status:
+    description: 'Expected value of the `nanoda-status` output'
+    required: true
+  expected-warning:
+    description: 'If set, text that the nanoda script must print, checked by running it again directly'
+    required: false
+    default: ''
+runs:
+  using: 'composite'
+  steps:
+    # TODO: once `lean-action` supports just setup, use it here
+    - name: install elan
+      run: |
+        set -o pipefail
+        curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain ${{ inputs.toolchain }}
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      shell: bash
+
+    - name: create a lake library
+      run: |
+        lake init foo lib
+        lake update
+      shell: bash
+
+    - name: "run `lean-action` with nanoda"
+      id: lean-action
+      uses: ./
+      with:
+        use-github-cache: false
+        nanoda: true
+
+    - name: verify `lean-action` outcome
+      env:
+        OUTPUT_NAME: "nanoda-status"
+        EXPECTED_VALUE: ${{ inputs.expected-status }}
+        ACTUAL_VALUE: ${{ steps.lean-action.outputs.nanoda-status }}
+      run: .github/functional_tests/test_helpers/verify_action_output.sh
+      shell: bash
+
+    - name: verify the nanoda script's warning
+      if: ${{ inputs.expected-warning != '' }}
+      env:
+        EXPECTED_WARNING: ${{ inputs.expected-warning }}
+      run: |
+        output="$(GITHUB_OUTPUT="$RUNNER_TEMP/nanoda-rerun-output" ./scripts/run_nanoda.sh 2>&1)"
+        echo "$output"
+        if ! grep -qF -- "$EXPECTED_WARNING" <<< "$output"; then
+          echo "::error::expected the nanoda script to print: $EXPECTED_WARNING"
+          exit 1
+        fi
+        if grep -q "nanoda-status=" "$RUNNER_TEMP/nanoda-rerun-output" 2>/dev/null; then
+          echo "::error::expected the nanoda script to leave nanoda-status unset"
+          exit 1
+        fi
+        echo "warning printed and nanoda-status left unset, as expected"
+      shell: bash

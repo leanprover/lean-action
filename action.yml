@@ -123,8 +123,9 @@ inputs:
       Check the project with `lake check`: build it and replay the result through one or more
       kernels inside a sandbox, erroring on any use of a non-standard axiom.
       "true" checks with Lean's own kernel. "paranoid" additionally runs every external checker
-      bundled with the toolchain: `leanchecker-paranoid`, `lean4lean`, `nanoda`, `con-leche` and
-      `con-ron`. None of them has to be built: release toolchains ship all of them.
+      bundled with the toolchain: `leanchecker-paranoid`, `con-leche` and `con-ron`, plus
+      `lean4lean` and `nanoda` on Lean v4.35.0 to v4.37.x (v4.38.0-rc1 no longer bundles them).
+      None of them has to be built: release toolchains ship them.
       Requires a Linux runner, Lean `v4.35.0-rc1` or newer ("paranoid" needs `v4.35.0-rc2`), and
       a runner that permits the user namespaces bubblewrap needs. See the README for what that
       takes on GitHub-hosted and Namespace runners.
@@ -153,9 +154,14 @@ inputs:
     default: "none"
   nanoda:
     description: |
+      Deprecated: use `lake-check: paranoid`, which runs every external checker bundled with
+      the toolchain. Not supported on Lean v4.38.0-rc1 and later, which no longer bundle nanoda:
+      there it only warns and checks nothing.
       Check environment with nanoda external type checker.
       nanoda is an independent Lean 4 type checker written in Rust.
-      Requires Rust toolchain (will be installed automatically if not present).
+      Uses the toolchain's bundled `leanexport` and `nanoda_bin` on Lean v4.35.0 to v4.37.x.
+      On older toolchains, builds lean4export and nanoda from source
+      (Rust is installed automatically if not present).
       Allowed values: "true" | "false".
     required: false
     default: "false"
@@ -245,6 +251,7 @@ outputs:
   nanoda-status:
     description: |
       The status of the nanoda check step.
+      Empty if nothing was checked, including on Lean v4.38.0-rc1 and later.
       Allowed values: "SUCCESS" | "FAILURE" | "".
     value: ${{ steps.nanoda.outputs.nanoda-status }}
   axiom-audit-status:
@@ -262,6 +269,16 @@ runs:
         ${GITHUB_ACTION_PATH}/scripts/install_elan.sh
       shell: bash
       working-directory: ${{ inputs.lake-package-directory }}
+
+    - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      id: cache-restore
+      if: ${{ inputs.use-github-cache == 'true' }}
+      with:
+        path: ${{ inputs.lake-package-directory }}/.lake
+        # cache key includes the operating system, the architecture (X86, X64, ARM, ARM64), the Lake manifest, and the git commit hash
+        key: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}-${{ github.sha }}
+        # if no cache hit, fall back to the cache from previous commit
+        restore-keys: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}
 
     - name: configure `lean-action`
       id: config
@@ -298,15 +315,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.lake-package-directory }}
 
-    - uses: actions/cache/restore@v5
-      if: ${{ inputs.use-github-cache == 'true' }}
-      with:
-        path: ${{ inputs.lake-package-directory }}/.lake
-        # cache key includes the operating system, the architecture (X86, X64, ARM, ARM64), the Lake manifest, and the git commit hash
-        key: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}-${{ github.sha }}
-        # if no cache hit, fall back to the cache from previous commit
-        restore-keys: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}
-
     - name: detect mathlib
       # only detect Mathlib if the user did not provide the mathlib-cache input
       if: ${{ inputs.use-mathlib-cache == 'auto' }}
@@ -323,6 +331,13 @@ runs:
       run: |
         : Get Mathlib Cache
         echo "::group::Mathlib Cache"
+        # Use cache.mathlib.org unless the workflow sets `MATHLIB_CACHE_GET_URL`.
+        # The cache client reads an empty value as a URL, so unset it to get the client's default.
+        if [ -z "${MATHLIB_CACHE_GET_URL+x}" ]; then
+          export MATHLIB_CACHE_GET_URL="https://cache.mathlib.org/mathlib4"
+        elif [ -z "$MATHLIB_CACHE_GET_URL" ]; then
+          unset MATHLIB_CACHE_GET_URL
+        fi
         lake exe cache get
         echo "::endgroup::"
         echo
@@ -339,12 +354,6 @@ runs:
         ${GITHUB_ACTION_PATH}/scripts/lake_build.sh
       shell: bash
       working-directory: ${{ inputs.lake-package-directory }}
-
-    - uses: actions/cache/save@v5
-      if: ${{ inputs.use-github-cache == 'true' }}
-      with:
-        path: ${{ inputs.lake-package-directory }}/.lake
-        key: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}-${{ github.sha }}
 
     - name: test ${{ github.repository }}
       id: test
@@ -368,6 +377,17 @@ runs:
         ${GITHUB_ACTION_PATH}/scripts/lake_lint.sh
       shell: bash
       working-directory: ${{ inputs.lake-package-directory }}
+
+    - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      # Keep successful build artifacts even when tests or linting fail.
+      # Failures before those steps must still prevent saving the cache.
+      if: >-
+        ${{ !cancelled() && inputs.use-github-cache == 'true' &&
+            steps.cache-restore.outputs.cache-hit != 'true' &&
+            (success() || steps.test.outcome == 'failure' || steps.lint.outcome == 'failure') }}
+      with:
+        path: ${{ inputs.lake-package-directory }}/.lake
+        key: lake-${{ runner.os }}-${{ runner.arch}}-${{ hashFiles(format('{0}/lean-toolchain', inputs.lake-package-directory)) }}-${{ hashFiles(format('{0}/lake-manifest.json', inputs.lake-package-directory)) }}-${{ github.sha }}
 
     - name: check reservoir eligibility
       if: ${{ inputs.check-reservoir-eligibility == 'true' }}

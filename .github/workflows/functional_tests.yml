@@ -28,6 +28,10 @@ env:
   # Toolchain without the bundled `leanchecker` binary,
   # used to cover the external `lean4checker` fallback path
   legacy_toolchain: leanprover/lean4:v4.26.0
+  # Toolchain that bundles `leanexport` and `nanoda_bin`
+  nanoda_bundled_toolchain: leanprover/lean4:v4.37.1
+  # Toolchain that no longer bundles `nanoda_bin`, where `nanoda` is unsupported
+  nanoda_unsupported_toolchain: leanprover/lean4:v4.38.0-rc2
   # `lake check --paranoid` landed in v4.35.0-rc2, which is newer than the toolchain pinned in
   # `.github/functional_test_toolchain`, so the `lake-check` test pins its own.
   lake_check_toolchain: leanprover/lean4:v4.35.0-rc2
@@ -42,7 +46,7 @@ jobs:
     outputs:
       toolchain: ${{ steps.resolve.outputs.toolchain }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Resolve the functional test toolchain
         id: resolve
         env:
@@ -70,7 +74,7 @@ jobs:
         # see ./github/functional_tests/lake_init/action.yml for more details on lake-init-arguments
         lake-init-arguments: ["standalone", "mathdep math", "tomltest .toml"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_init_success
         with:
           lake-init-arguments: ${{ matrix.lake-init-arguments}}
@@ -80,7 +84,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_init_failure
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -89,7 +93,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/auto_config_true
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -98,7 +102,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/auto_config_false
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -106,7 +110,7 @@ jobs:
   auto-config-false-legacy-leanchecker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/auto_config_false
         with:
           toolchain: ${{ env.legacy_toolchain }}
@@ -115,7 +119,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_build_args
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -124,7 +128,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_test_args
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -133,7 +137,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/mathlib_dependency
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -142,7 +146,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_test_success
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -151,7 +155,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_test_failure
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -160,7 +164,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_lint_success
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -169,7 +173,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_lint_failure
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -178,7 +182,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/functional_tests/lake_lint_args
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -187,7 +191,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_check_test_failure
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -196,7 +200,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/subdirectory_lake_package
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -204,16 +208,47 @@ jobs:
   subdirectory-lake-package-lean-checker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/subdirectory_lake_package_lean_checker
         with:
           toolchain: ${{ env.legacy_toolchain }}
+
+  # The pinned toolchain predates the bundled `leanexport`, so this covers
+  # building lean4export and nanoda from source.
+  nanoda-from-source:
+    needs: resolve-toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
+          expected-status: SUCCESS
+
+  nanoda-bundled:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ env.nanoda_bundled_toolchain }}
+          expected-status: SUCCESS
+
+  nanoda-unsupported:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/functional_tests/nanoda
+        with:
+          toolchain: ${{ env.nanoda_unsupported_toolchain }}
+          expected-status: ""
+          expected-warning: "is no longer supported on Lean v4.38.0 and later"
 
   reinstall-transient-toolchain:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/reinstall-transient-toolchain
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -222,7 +257,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/mk_all-check
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -231,7 +266,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/mk_all_args
         with:
           toolchain: ${{ needs.resolve-toolchain.outputs.toolchain }}
@@ -240,7 +275,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/axiom_audit
         with:
           # axiom-audit builds with the project's toolchain, so use a recent one.
@@ -288,7 +323,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_init_success
         with:
           lake-init-arguments: "standalone"
@@ -298,7 +333,7 @@ jobs:
     needs: resolve-toolchain
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/functional_tests/lake_init_success
         with:
           lake-init-arguments: "standalone"

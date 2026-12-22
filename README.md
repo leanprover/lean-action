@@ -33,9 +33,21 @@ however if you encounter an issue when using a different runner, please still op
 
 ## Caching `.lake` directory with GitHub's `actions\cache`
 By default, `lean-action` uses [`actions\cache`](https://github.com/actions/cache) to cache the `.lake` directory and speed up builds.
+The GitHub cache is restored before automatic configuration and `mk_all-check`, so those steps can reuse cached dependencies and build artifacts.
+The cache is saved after building, testing, and linting, so it includes artifacts produced by all three steps.
+A test or lint failure still allows completed build artifacts to be cached; setup or build failures do not.
+Saving is skipped when the exact cache key was restored.
 
 > [!NOTE]
 GitHub caching is distinct from Mathlib caching with `lake exe cache get`
+
+### Mathlib cache endpoint
+`lean-action` runs `lake exe cache get` with `MATHLIB_CACHE_GET_URL` set to `https://cache.mathlib.org/mathlib4`.
+Mathlib cache clients that read this variable download from that URL. Older clients ignore it.
+To use a different endpoint, set `MATHLIB_CACHE_GET_URL` in the `env` of your workflow, job, or step.
+`lean-action` keeps that value.
+To use the cache client's default endpoint, set `MATHLIB_CACHE_GET_URL` to an empty string.
+`lean-action` then unsets the variable before it runs `lake exe cache get`.
 
 ### Cache keys
 `lean-action` uses [cache keys](https://github.com/actions/cache?tab=readme-ov-file#creating-a-cache-key) to save and restore caches.
@@ -230,17 +242,21 @@ To be certain `lean-action` runs a step, specify the desire feature with a featu
     # Check the project with `lake check`: build it and replay the result through one or
     # more kernels inside a sandbox, erroring on any use of a non-standard axiom.
     # "true" checks with Lean's own kernel. "paranoid" additionally runs every external
-    # checker bundled with the toolchain: `leanchecker-paranoid`, `lean4lean`, `nanoda`,
-    # `con-leche` and `con-ron`. None of them has to be built.
+    # checker bundled with the toolchain: `leanchecker-paranoid`, `con-leche` and `con-ron`,
+    # plus `lean4lean` and `nanoda` on Lean v4.35.0 to v4.37.x. None of them has to be built.
     # Requires a Linux runner, Lean `v4.35.0-rc1`+ ("paranoid" needs `v4.35.0-rc2`+), and a
     # runner that permits the user namespaces bubblewrap needs.
     # Allowed values: "true" | "false" | "paranoid".
     # Default: "false"
     lake-check: ""
 
+    # Deprecated: use `lake-check: paranoid`. Not supported on Lean v4.38.0-rc1 and later,
+    # which no longer bundle nanoda: there it only warns and checks nothing.
     # Check environment with nanoda external type checker.
     # nanoda is an independent Lean 4 type checker written in Rust.
-    # Requires Rust toolchain (will be installed automatically if not present).
+    # Uses the toolchain's bundled `leanexport` and `nanoda_bin` on Lean v4.35.0 to v4.37.x.
+    # On older toolchains, builds lean4export and nanoda from source
+    # (Rust is installed automatically if not present).
     # Allowed values: "true" | "false".
     # Default: "false"
     nanoda: ""
@@ -403,8 +419,11 @@ The reference manual places this among the other ways to validate a proof, in
 ```
 
 `lake-check: "true"` checks with Lean's own kernel. `lake-check: "paranoid"` additionally runs
-every external checker the toolchain bundles: `leanchecker-paranoid`, `lean4lean`, `nanoda`,
-`con-leche` and `con-ron`. Release toolchains ship all of them, so nothing is cloned or compiled.
+every external checker the toolchain bundles, so nothing is cloned or compiled:
+`leanchecker-paranoid`, `con-leche` and `con-ron`, plus `lean4lean` and `nanoda` on Lean v4.35.0
+to v4.37.x. Lean v4.38.0-rc1 stopped bundling `lean4lean` and `nanoda`
+([lean4#16903](https://github.com/leanprover/lean4/pull/16903)), which is why the `nanoda` input is
+deprecated in favour of this one.
 
 Only the standard axioms are permitted, so a project containing a `sorry` is rejected and there is
 no option to allow one.
@@ -494,6 +513,15 @@ By default the audit runs over the lakefile's library namespace and allows `prop
 ## External Type Checking with nanoda
 
 [nanoda](https://github.com/ammkrn/nanoda_lib) is an independent Lean 4 type checker written in Rust. It provides additional assurance that your project's declarations are well-typed by verifying them with a completely separate implementation.
+
+> [!WARNING]
+> `nanoda` is deprecated in favour of `lake-check: paranoid`, which runs every external checker bundled with the toolchain. Lean v4.38.0-rc1 and later no longer bundle nanoda ([lean4#16903](https://github.com/leanprover/lean4/pull/16903)), and no nanoda release supports their kernel, so on those toolchains `nanoda: true` only emits a warning asking you to change to `lake-check: paranoid`, checks nothing, and leaves `nanoda-status` empty. `lake check` permits only the standard axioms, so it has no equivalent of `nanoda-allow-sorry: true`.
+
+### Which nanoda is used
+
+- **Lean v4.38.0-rc1 and later:** not supported; see above.
+- **Lean v4.35.0 to v4.37.x:** the toolchain bundles both the exporter (`leanexport`) and nanoda (`nanoda_bin`), built from the nanoda revision that matches the toolchain's kernel. `lean-action` uses them, so no Rust toolchain or source build is needed.
+- **Before Lean v4.35.0:** `lean-action` builds [lean4export](https://github.com/leanprover/lean4export) at the tag matching your toolchain (or its default branch if there is none) and the default branch of [nanoda_lib](https://github.com/ammkrn/nanoda_lib), installing Rust if needed.
 
 ### Enable nanoda verification
 

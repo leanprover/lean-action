@@ -19,6 +19,9 @@ handle_exit() {
     if [ $exit_status -ne 0 ]; then
         echo "nanoda-status=FAILURE" >> "$GITHUB_OUTPUT"
         echo "::error::nanoda check failed"
+    elif [ "${NANODA_UNSUPPORTED:-false}" = "true" ]; then
+        # Nothing was checked, so `nanoda-status` stays empty, as when the step does not run.
+        echo
     else
         echo "nanoda-status=SUCCESS" >> "$GITHUB_OUTPUT"
         echo
@@ -32,53 +35,96 @@ if [ -d "_lean4export" ] || [ -d "_nanoda_lib" ]; then
     exit 1
 fi
 
-# Step 1: Install Rust if not present
-echo "Checking for Rust installation..."
-if ! command -v cargo &> /dev/null; then
-    echo "Installing Rust toolchain..."
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
-    # shellcheck source=/dev/null
-    source "$HOME/.cargo/env"
-else
-    echo "Rust already installed: $(cargo --version)"
+toolchain_version=$(< lean-toolchain cut -d: -f 2 | tr -d '[:space:]')
+echo "Detected toolchain version: $toolchain_version"
+
+# Since Lean v4.35.0 the toolchain ships the exporter as `leanexport`, and
+# v4.35.0 to v4.37.x also ship `nanoda_bin`, built from the nanoda revision
+# that matches the toolchain's kernel and export format.
+LEANEXPORT_BIN="$(elan which leanexport 2>/dev/null || true)"
+NANODA_BIN="$(elan which nanoda_bin 2>/dev/null || true)"
+if [ ! -x "$LEANEXPORT_BIN" ]; then LEANEXPORT_BIN=""; fi
+if [ ! -x "$NANODA_BIN" ]; then NANODA_BIN=""; fi
+
+# Lean v4.38.0-rc1 and later no longer bundle nanoda (leanprover/lean4#16903),
+# and no nanoda release supports their kernel or export format. `nanoda` is
+# not supported there: warn and check nothing. These are the toolchains that
+# ship `leanexport` but not `nanoda_bin`; detecting them by what they ship
+# rather than by version also covers nightlies.
+if [ -n "$LEANEXPORT_BIN" ] && [ -z "$NANODA_BIN" ]; then
+    echo "::warning::\`nanoda: true\` is no longer supported on Lean v4.38.0 and later ($toolchain_version does not bundle nanoda, and no nanoda release supports its kernel), so nothing was checked. Change to \`lake-check: paranoid\`, which checks the project with every external checker the toolchain bundles; the lean-action README section \"Independent kernel checks with lake check\" describes the runner setup it needs. It has no equivalent of \`nanoda-allow-sorry: true\`: \`lake check\` permits only the standard axioms."
+    NANODA_UNSUPPORTED=true
+    exit 0
 fi
 
-# Step 2: Clone and build lean4export
-echo "Cloning and building lean4export..."
-git clone --depth 1 https://github.com/leanprover/lean4export.git _lean4export
+# On older toolchains `nanoda` still runs, but is deprecated.
+echo "::warning::\`nanoda\` is deprecated; use \`lake-check: paranoid\` instead (Lean v4.35.0-rc2 and later), which runs every external checker bundled with the toolchain. It has no equivalent of \`nanoda-allow-sorry: true\`, because \`lake check\` permits only the standard axioms, so projects that carry a \`sorry\` can stay on this input until they move to Lean v4.38.0."
 
-# Copy lean-toolchain to lean4export so it uses matching Lean version
-cp lean-toolchain _lean4export/
+# Step 1: Find or build the exporter
+if [ -n "$LEANEXPORT_BIN" ]; then
+    echo "Using bundled leanexport from the active Lean toolchain: $LEANEXPORT_BIN"
+else
+    echo "Bundled leanexport is unavailable for this toolchain; building leanprover/lean4export"
+    git clone https://github.com/leanprover/lean4export.git _lean4export
+    (
+        cd _lean4export
+        git config advice.detachedHead false
+        # lean4export tags a revision for each toolchain it supports
+        if git rev-parse --verify --quiet "refs/tags/$toolchain_version" > /dev/null; then
+            git checkout "$toolchain_version"
+        else
+            echo "::warning::lean4export has no tag $toolchain_version; building its default branch"
+        fi
+        cp ../lean-toolchain .
+        lake build
+    )
+    LEANEXPORT_BIN="$PWD/_lean4export/.lake/build/bin/lean4export"
+fi
 
-(
-    cd _lean4export
-    lake build
-)
+# Step 2: Find or build nanoda
+if [ -n "$NANODA_BIN" ]; then
+    echo "Using bundled nanoda_bin from the active Lean toolchain: $NANODA_BIN"
+else
+    echo "Bundled nanoda_bin is unavailable for this toolchain; building ammkrn/nanoda_lib"
+    echo "Checking for Rust installation..."
+    if ! command -v cargo &> /dev/null; then
+        echo "Installing Rust toolchain..."
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+        # shellcheck source=/dev/null
+        source "$HOME/.cargo/env"
+    else
+        echo "Rust already installed: $(cargo --version)"
+    fi
+    # The default branch reads the NDJSON export format 3.1.x written by
+    # lean4export for these toolchains.
+    git clone --depth 1 https://github.com/ammkrn/nanoda_lib.git _nanoda_lib
+    (
+        cd _nanoda_lib
+        cargo build --release
+    )
+    NANODA_BIN="$PWD/_nanoda_lib/target/release/nanoda_bin"
+fi
 
-# Step 3: Clone and build nanoda_lib
-echo "Cloning and building nanoda_lib..."
-# Using debug branch which has fixes for recent Lean kernel changes
-git clone --depth 1 --branch debug https://github.com/ammkrn/nanoda_lib.git _nanoda_lib
-
-(
-    cd _nanoda_lib
-    cargo build --release
-)
-
-# Step 4: Detect module name from lakefile
+# Step 3: Detect module name from lakefile
+# The root module of the first `lean_lib` (by default its name), falling back to
+# the package name.
 echo "Detecting module name..."
 MODULE_NAME=""
 
-# Try lakefile.toml first
 if [ -f "lakefile.toml" ]; then
-    # Extract name from [package] section
-    MODULE_NAME=$(grep -A5 '^\[package\]' lakefile.toml | grep '^name' | head -1 | sed 's/.*= *"\([^"]*\)".*/\1/' || true)
+    MODULE_NAME=$(grep -A5 '^\[\[lean_lib\]\]' lakefile.toml | grep -E '^name *=' | head -1 | sed 's/.*= *"\([^"]*\)".*/\1/' || true)
+    if [ -z "$MODULE_NAME" ]; then
+        # `name` at the top level or in a [package] section
+        MODULE_NAME=$(sed -n '1,/^\[\[/p' lakefile.toml | grep -E '^name *=' | head -1 | sed 's/.*= *"\([^"]*\)".*/\1/' || true)
+    fi
 fi
 
-# Fallback to lakefile.lean
 if [ -z "$MODULE_NAME" ] && [ -f "lakefile.lean" ]; then
-    # Try to extract from 'package' declaration (allowing leading whitespace)
-    MODULE_NAME=$(grep -E "^\s*package\s+" lakefile.lean | head -1 | awk '{print $2}' || true)
+    MODULE_NAME=$(grep -E "^\s*lean_lib\s+" lakefile.lean | head -1 | awk '{print $2}' | tr -d '«»' || true)
+    if [ -z "$MODULE_NAME" ]; then
+        # Try to extract from 'package' declaration (allowing leading whitespace)
+        MODULE_NAME=$(grep -E "^\s*package\s+" lakefile.lean | head -1 | awk '{print $2}' | tr -d '«»' || true)
+    fi
 fi
 
 if [ -z "$MODULE_NAME" ]; then
@@ -88,15 +134,15 @@ fi
 
 echo "Detected module name: $MODULE_NAME"
 
-# Step 5: Export the project
+# Step 4: Export the project
 echo "Exporting $MODULE_NAME..."
 EXPORT_FILE="_nanoda_export.txt"
-lake env _lean4export/.lake/build/bin/lean4export "$MODULE_NAME" > "$EXPORT_FILE"
+lake env "$LEANEXPORT_BIN" "$MODULE_NAME" > "$EXPORT_FILE"
 
 echo "Export file size: $(wc -c < "$EXPORT_FILE") bytes"
 echo "Export file lines: $(wc -l < "$EXPORT_FILE") lines"
 
-# Step 6: Create nanoda config
+# Step 5: Create nanoda config
 echo "Creating nanoda configuration..."
 CONFIG_FILE="_nanoda_config.json"
 
@@ -123,9 +169,9 @@ EOF
 echo "Config file contents:"
 cat "$CONFIG_FILE"
 
-# Step 7: Run nanoda
+# Step 6: Run nanoda
 echo ""
 echo "Running nanoda type checker..."
-_nanoda_lib/target/release/nanoda_bin "$CONFIG_FILE"
+"$NANODA_BIN" "$CONFIG_FILE"
 
 echo "nanoda check completed successfully"

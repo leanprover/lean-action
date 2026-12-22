@@ -9,9 +9,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- new `lake-check` input to check the project with `lake check`: build it and replay the result through one or more kernels inside a sandbox, erroring on any use of a non-standard axiom. `"true"` uses Lean's own kernel; `"paranoid"` additionally runs every external checker the toolchain bundles (`leanchecker-paranoid`, `lean4lean`, `nanoda`, `con-leche` and `con-ron`), none of which has to be built. Requires a Linux runner, Lean `v4.35.0-rc1` or newer (`"paranoid"` needs `v4.35.0-rc2`), and a runner permitting the user namespaces bubblewrap needs; see the README. Default: false
-- new `lake-check-status` output parameter
 - new `lake-check-sandbox` input (`"none"` | `"apparmor"` | `"sysctl"` | `"setuid"`, default `"none"`) choosing how to make bubblewrap's sandbox able to start on a runner that restricts unprivileged user namespaces, as GitHub-hosted runners do. `"apparmor"` is narrowest: it grants the capability through an AppArmor profile and leaves the restriction in force for everything else. `lean-action` never changes a runner's configuration unless asked, and only when the sandbox is found not to work
+
+## v1.8.0 - 2026-12-19
+
+### Added
+
+- new `lake-check` input to check the project with `lake check`: build it and replay the result through one or more kernels inside a sandbox, erroring on any use of a non-standard axiom. `"true"` uses Lean's own kernel; `"paranoid"` additionally runs every external checker the toolchain bundles (`leanchecker-paranoid`, `con-leche` and `con-ron`, plus `lean4lean` and `nanoda` on Lean v4.35.0 to v4.37.x), none of which has to be built. Requires a Linux runner, Lean `v4.35.0-rc1` or newer (`"paranoid"` needs `v4.35.0-rc2`), and a runner permitting the user namespaces bubblewrap needs; see the README. Default: false
+- new `lake-check-status` output parameter
+
+### Changed
+
+- `nanoda` uses the toolchain's bundled `leanexport` and `nanoda_bin` when it has them
+  (Lean v4.35.0 to v4.37.x), instead of building lean4export and nanoda from source
+
+### Deprecated
+
+- `nanoda` and `nanoda-allow-sorry`, in favour of `lake-check: paranoid`. On Lean v4.38.0-rc1
+  and later, which no longer bundle nanoda (leanprover/lean4#16903), `nanoda: true` is not
+  supported: it warns, checks nothing and leaves `nanoda-status` empty
+
+### Fixed
+
+- `nanoda` on toolchains before v4.35.0 builds lean4export at the tag matching the toolchain
+  and nanoda_lib's default branch. It used nanoda_lib's `debug` branch, which cannot read the
+  NDJSON export format that lean4export writes, so the check failed before checking anything
+- `nanoda` exports the root module of the package's first `lean_lib` rather than the package
+  name, which is not a module name for packages such as those made by `lake init`
+
+## v1.7.1 - 2026-11-06
+
+### Fixed
+
+- restore the GitHub cache before automatic configuration and `mk_all-check`, so those steps can reuse cached dependencies and build artifacts
+
+## v1.7.0 - 2026-10-27
+
+### Changed
+
+- set `MATHLIB_CACHE_GET_URL` to `https://cache.mathlib.org/mathlib4` for
+  `lake exe cache get`, so Mathlib cache clients that read this variable download from
+  cache.mathlib.org. A value that the workflow sets takes precedence. An empty value
+  unsets the variable, so the cache client uses its own default endpoint
+
+### Fixed
+
+- pass `--no-modify-path` to `elan-init` so installing elan no longer edits the
+  runner's persistent environment (`HKCU\Environment\PATH` on Windows,
+  `~/.profile` and friends elsewhere). `lean-action` already puts
+  `$HOME/.elan/bin` on `$GITHUB_PATH`, so this is a no-op on GitHub-hosted
+  runners; on self-hosted runners it stops every job from accumulating PATH
+  entries that outlive it
+## v1.6.2 - 2026-10-12
+
+### Fixed
+
+- save the GitHub cache after testing and linting so their build artifacts can be reused, preserving caching after test or lint failures and skipping saves on an exact cache hit
+
+## v1.6.1 - 2026-10-02
+
+### Changed
+
+- pin the `actions/cache` steps, and all actions used by this repository's workflows, to full commit SHAs, so that `lean-action` works in organizations that require SHA-pinned actions
 
 ## v1.6.0 - 2026-08-22
 
@@ -28,8 +87,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - new `mk_all-args` input to pass arguments to `lake exe mk_all --check`, e.g. `mk_all-args: "--lib Carleson"` to restrict the check to a specific library
 - new `release.yml` workflow which automates the release process (see `RELEASING.md`)
 
+### Changed
+
+- document the `LEAN_NUM_THREADS` workaround for `leanchecker` memory exhaustion on projects with a Mathlib dependency
+
 ### Fixed
 
+- pass the `test-args` input through to `lake test`; the input was previously ignored
 - include `lake-package-directory` when hashing `lean-toolchain` and `lake-manifest.json` for the GitHub cache key, so projects whose Lake package lives in a subdirectory get a version-specific key instead of an empty one (the empty key previously caused stale, cross-version cache restores)
 - use a more portable shebang, useful for self-hosted runners
 
